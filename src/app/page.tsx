@@ -7,7 +7,9 @@ import SmoothScroll from "@/components/site/SmoothScroll";
 import ExpandingCards from "@/components/site/ExpandingCards";
 import Reveal from "@/components/site/Reveal";
 import ProjectCaseStudies from "@/components/site/ProjectCaseStudies";
+import SiteImage from "@/components/site/SiteImage";
 import { SITE_URL } from "@/lib/site";
+import { orderProjects } from "@/lib/projects";
 import {
   ArrowUpRightIcon,
   BrainIcon,
@@ -52,26 +54,31 @@ function SectionTitle({ eyebrow, title }: { eyebrow: string; title: string }) {
 /** PNG/WebP photos are treated as cut-outs (transparent background); others get a frame. */
 const isCutout = (src: string) => /\.(png|webp)$/i.test(src);
 
+// The hero photo is the first thing on screen, so it loads straight away at the size it's shown.
+const HERO_PHOTO_SIZES = "(min-width: 768px) 720px, 448px";
+
 function FramedPhoto({ src, name, className = "" }: { src: string; name: string; className?: string }) {
   return (
     <div
       className={`relative overflow-hidden rounded-[2rem] border border-[var(--blue)]/40 shadow-[0_0_80px_rgba(51,102,255,0.3)] ${className}`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={name} className="h-full w-full object-cover object-top" />
+      <SiteImage src={src} alt={name} fill eager sizes="300px" className="object-cover object-top" />
       <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#050507] via-transparent to-[#3366ff]/10" />
     </div>
   );
 }
 
+/** Must sit inside a positioned box: the photo fills it. */
 function Photo({ src, name, className = "" }: { src: string; name: string; className?: string }) {
   if (src && !isCutout(src)) return <FramedPhoto src={src} name={name} className={className} />;
   if (src) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
+      <SiteImage
         src={src}
         alt={name}
+        fill
+        eager
+        sizes={HERO_PHOTO_SIZES}
         className={className.includes("object-") ? className : `object-cover object-top ${className}`}
       />
     );
@@ -94,10 +101,7 @@ async function Portfolio() {
   const [firstName, ...rest] = profile.name.split(" ");
   const lastName = rest.join(" ");
   const heroRoles = profile.heroRoles.split("\n").map((r) => r.trim()).filter(Boolean);
-  // Development projects first, video editing projects after; featured first within each.
-  const orderedProjects = [...projects].sort(
-    (a, b) => Number(Boolean(a.videoUrl)) - Number(Boolean(b.videoUrl)) || Number(b.featured) - Number(a.featured),
-  );
+  const orderedProjects = orderProjects(projects);
 
   const stats = [
     { value: `${projects.length}+`, label: "Projects" },
@@ -210,6 +214,8 @@ async function Portfolio() {
                     {lastName}
                   </span>
                 )}
+                {/* Your role is part of the main heading for Google and screen readers; it's already shown on the right. */}
+                {profile.role && <span className="sr-only">, {profile.role}</span>}
               </h1>
               <p className="mt-8 max-w-md text-base leading-relaxed text-zinc-300 lg:text-lg">{profile.tagline}</p>
               <div className="mt-10 flex flex-wrap gap-4">

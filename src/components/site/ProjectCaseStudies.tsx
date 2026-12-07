@@ -1,10 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { Project } from "@/lib/types";
 import { BrowserMockup } from "./ExpandingCards";
+import SiteImage from "./SiteImage";
 import { videoInfo } from "@/lib/video";
+import { projectPath } from "@/lib/projects";
 import { ArrowUpRightIcon, CloseIcon, GithubIcon, VideoIcon } from "../icons";
+
+// How wide a cover is shown: 3 cards per row on desktop, 2 on tablets, 1 on phones; full width in the case study.
+const CARD_SIZES = "(min-width: 1024px) 410px, (min-width: 640px) 50vw, 100vw";
+const LARGE_SIZES = "(min-width: 1024px) 960px, 100vw";
 
 const fallbacks = [
   "linear-gradient(160deg,#1b2a6b,#0a0f2e 60%,#05060f)",
@@ -14,18 +20,19 @@ const fallbacks = [
 ];
 
 /** Cover for a video project: its thumbnail (if the video is public) with a play button. */
-function VideoCover({ project, thumb }: { project: Project; thumb: string }) {
+function VideoCover({ project, thumb, sizes }: { project: Project; thumb: string; sizes: string }) {
   const [failed, setFailed] = useState(false);
   const src = project.imageUrl || thumb;
   return (
     <>
-      {!failed && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+      {!failed && src && (
+        <SiteImage
           src={src}
           alt={`${project.title} thumbnail`}
+          fill
+          sizes={sizes}
           onError={() => setFailed(true)}
-          className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.04]"
+          className="object-cover transition duration-700 ease-out group-hover:scale-[1.04]"
         />
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/10" />
@@ -45,21 +52,34 @@ function VideoCover({ project, thumb }: { project: Project; thumb: string }) {
   );
 }
 
-function Cover({ project, index, large = false }: { project: Project; index: number; large?: boolean }) {
+function Cover({
+  project,
+  index,
+  large = false,
+  eager = false,
+}: {
+  project: Project;
+  index: number;
+  large?: boolean;
+  eager?: boolean;
+}) {
   const video = videoInfo(project.videoUrl);
+  const sizes = large ? LARGE_SIZES : CARD_SIZES;
   return (
     <div
       className={`relative overflow-hidden ${large ? "aspect-[16/8]" : "aspect-[16/10]"}`}
       style={{ background: fallbacks[index % fallbacks.length] }}
     >
       {video ? (
-        <VideoCover project={project} thumb={video.thumb} />
+        <VideoCover project={project} thumb={video.thumb} sizes={sizes} />
       ) : project.imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <SiteImage
           src={project.imageUrl}
           alt={`${project.title} screenshot`}
-          className="h-full w-full object-cover object-top transition duration-700 ease-out group-hover:scale-[1.04]"
+          fill
+          sizes={sizes}
+          eager={eager}
+          className="object-cover object-top transition duration-700 ease-out group-hover:scale-[1.04]"
         />
       ) : (
         <div className="absolute inset-x-8 bottom-0 top-8 transition duration-700 ease-out group-hover:-translate-y-1">
@@ -123,10 +143,10 @@ function Links({ project }: { project: Project }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, heading: Heading, children }: { title: string; heading: "h2" | "h4"; children: ReactNode }) {
   return (
     <section>
-      <h4 className="eyebrow">{title}</h4>
+      <Heading className="eyebrow">{title}</Heading>
       <div className="mt-3 text-sm leading-relaxed text-zinc-300">{children}</div>
     </section>
   );
@@ -142,6 +162,150 @@ function Bullets({ items }: { items: string[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * The full case study: video or cover, then overview, problem, solution, features, results and gallery.
+ * Shown in the popup on the home page and on each project's own page (`page`), where the
+ * title is the page's h1 and the section headings are h2s.
+ */
+export function CaseStudy({
+  project: p,
+  index,
+  page = false,
+  footer,
+}: {
+  project: Project;
+  index: number;
+  page?: boolean;
+  /** Extra content at the bottom, e.g. previous / next buttons in the popup. */
+  footer?: ReactNode;
+}) {
+  const Title = page ? "h1" : "h3";
+  const sub = page ? "h2" : "h4";
+  const hasFacts = p.role || p.year;
+  const video = videoInfo(p.videoUrl);
+
+  return (
+    <>
+      {video?.native ? (
+        <div className="flex w-full justify-center bg-black">
+          <video
+            key={p.id}
+            src={p.videoUrl}
+            poster={p.videoUrl?.replace(/\.\w+$/, "-poster.jpg")}
+            controls
+            playsInline
+            preload="metadata"
+            className="max-h-[78vh] w-auto max-w-full"
+          />
+        </div>
+      ) : video ? (
+        <div className="aspect-video w-full bg-black">
+          <iframe
+            key={p.id}
+            src={video.embed}
+            title={`${p.title} video`}
+            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+            allowFullScreen
+            className="h-full w-full border-0"
+          />
+        </div>
+      ) : (
+        <div className="group">
+          <Cover project={p} index={index} large eager={page} />
+        </div>
+      )}
+
+      <div className="p-6 sm:p-10">
+        <p className="eyebrow">{p.videoUrl ? "Video edit" : "Case study"}</p>
+        <Title
+          id={page ? undefined : "case-title"}
+          className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl"
+        >
+          {p.title}
+        </Title>
+        <div className="mt-4">
+          <Tags tags={p.tags} />
+        </div>
+        <div className="mt-6">
+          <Links project={p} />
+        </div>
+
+        <div className={`mt-10 grid gap-10 ${hasFacts ? "md:grid-cols-[1fr_14rem]" : ""}`}>
+          <div className="space-y-8">
+            <Section title="Overview" heading={sub}>
+              <p>{p.description}</p>
+            </Section>
+            {p.problem && (
+              <Section title="The problem" heading={sub}>
+                <p className="whitespace-pre-line">{p.problem}</p>
+              </Section>
+            )}
+            {p.solution && (
+              <Section title="What I built" heading={sub}>
+                <p className="whitespace-pre-line">{p.solution}</p>
+              </Section>
+            )}
+            {p.features && p.features.length > 0 && (
+              <Section title="Key features" heading={sub}>
+                <Bullets items={p.features} />
+              </Section>
+            )}
+            {p.results && p.results.length > 0 && (
+              <Section title="Results" heading={sub}>
+                <Bullets items={p.results} />
+              </Section>
+            )}
+          </div>
+
+          {hasFacts && (
+            <aside className="panel h-fit space-y-5 p-5 text-sm">
+              {p.role && (
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-zinc-500">My role</p>
+                  <p className="mt-1 text-white">{p.role}</p>
+                </div>
+              )}
+              {p.year && (
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-zinc-500">Year</p>
+                  <p className="mt-1 text-white">{p.year}</p>
+                </div>
+              )}
+              <div>
+                <p className="text-[11px] uppercase tracking-wider text-zinc-500">Tech stack</p>
+                <p className="mt-1 text-white">{p.tags.join(", ")}</p>
+              </div>
+            </aside>
+          )}
+        </div>
+
+        {p.gallery && p.gallery.length > 0 && (
+          <div className="mt-10">
+            <Section title="Gallery" heading={sub}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {p.gallery.map((src) => (
+                  <a key={src} href={src} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-white/10">
+                    <SiteImage
+                      src={src}
+                      alt={`${p.title} screenshot`}
+                      width={1600}
+                      height={1000}
+                      sizes="(min-width: 1024px) 460px, (min-width: 640px) 50vw, 100vw"
+                      className="h-auto w-full transition duration-500 hover:scale-[1.03]"
+                    />
+                  </a>
+                ))}
+              </div>
+            </Section>
+          </div>
+        )}
+
+        {footer}
+      </div>
+    </>
   );
 }
 
@@ -177,9 +341,16 @@ export default function ProjectCaseStudies({ projects }: { projects: Project[] }
     lastTrigger.current?.focus();
   };
 
+  // The case study link points to the project's own page, so Google can find and list it.
+  // A normal click opens the popup instead; Ctrl/Cmd-click or middle-click still opens the page.
+  const openFromLink = (e: MouseEvent<HTMLAnchorElement>, i: number) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    open(i, e.currentTarget);
+  };
+
   if (projects.length === 0) return null;
   const p = openIndex !== null ? projects[openIndex] : null;
-  const hasFacts = p && (p.role || p.year);
 
   return (
     <>
@@ -225,14 +396,15 @@ export default function ProjectCaseStudies({ projects }: { projects: Project[] }
               <div className="mt-4">
                 <Tags tags={project.tags} />
               </div>
-              <button
-                type="button"
-                onClick={(e) => open(i, e.currentTarget)}
+              <a
+                href={projectPath(project)}
+                onClick={(e) => openFromLink(e, i)}
                 className="mt-6 inline-flex w-fit items-center gap-2 text-sm font-semibold text-white outline-none transition hover:text-[var(--blue-soft)] focus-visible:text-[var(--blue-soft)]"
               >
                 {project.videoUrl ? "Watch video" : "Read case study"}
+                <span className="sr-only">: {project.title}</span>
                 <span aria-hidden className="transition-transform group-hover:translate-x-1">→</span>
-              </button>
+              </a>
             </div>
           </article>
         ))}
@@ -257,130 +429,31 @@ export default function ProjectCaseStudies({ projects }: { projects: Project[] }
               <CloseIcon />
             </button>
 
-            {videoInfo(p.videoUrl)?.native ? (
-              <div className="flex w-full justify-center bg-black">
-                <video
-                  key={p.id}
-                  src={p.videoUrl}
-                  poster={p.videoUrl?.replace(/\.\w+$/, "-poster.jpg")}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  className="max-h-[78vh] w-auto max-w-full"
-                />
-              </div>
-            ) : videoInfo(p.videoUrl) ? (
-              <div className="aspect-video w-full bg-black">
-                <iframe
-                  key={p.id}
-                  src={videoInfo(p.videoUrl)!.embed}
-                  title={`${p.title} video`}
-                  allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-                  allowFullScreen
-                  className="h-full w-full border-0"
-                />
-              </div>
-            ) : (
-              <div className="group">
-                <Cover project={p} index={openIndex} large />
-              </div>
-            )}
-
-            <div className="p-6 sm:p-10">
-              <p className="eyebrow">{p.videoUrl ? "Video edit" : "Case study"}</p>
-              <h3 id="case-title" className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                {p.title}
-              </h3>
-              <div className="mt-4">
-                <Tags tags={p.tags} />
-              </div>
-              <div className="mt-6">
-                <Links project={p} />
-              </div>
-
-              <div className={`mt-10 grid gap-10 ${hasFacts ? "md:grid-cols-[1fr_14rem]" : ""}`}>
-                <div className="space-y-8">
-                  <Section title="Overview">
-                    <p>{p.description}</p>
-                  </Section>
-                  {p.problem && (
-                    <Section title="The problem">
-                      <p className="whitespace-pre-line">{p.problem}</p>
-                    </Section>
-                  )}
-                  {p.solution && (
-                    <Section title="What I built">
-                      <p className="whitespace-pre-line">{p.solution}</p>
-                    </Section>
-                  )}
-                  {p.features && p.features.length > 0 && (
-                    <Section title="Key features">
-                      <Bullets items={p.features} />
-                    </Section>
-                  )}
-                  {p.results && p.results.length > 0 && (
-                    <Section title="Results">
-                      <Bullets items={p.results} />
-                    </Section>
-                  )}
-                </div>
-
-                {hasFacts && (
-                  <aside className="panel h-fit space-y-5 p-5 text-sm">
-                    {p.role && (
-                      <div>
-                        <p className="text-[11px] uppercase tracking-wider text-zinc-500">My role</p>
-                        <p className="mt-1 text-white">{p.role}</p>
-                      </div>
-                    )}
-                    {p.year && (
-                      <div>
-                        <p className="text-[11px] uppercase tracking-wider text-zinc-500">Year</p>
-                        <p className="mt-1 text-white">{p.year}</p>
-                      </div>
-                    )}
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wider text-zinc-500">Tech stack</p>
-                      <p className="mt-1 text-white">{p.tags.join(", ")}</p>
-                    </div>
-                  </aside>
-                )}
-              </div>
-
-              {p.gallery && p.gallery.length > 0 && (
-                <div className="mt-10">
-                  <h4 className="eyebrow">Gallery</h4>
-                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                    {p.gallery.map((src) => (
-                      <a key={src} href={src} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-white/10">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={src} alt={`${p.title} screenshot`} className="w-full transition duration-500 hover:scale-[1.03]" />
-                      </a>
-                    ))}
+            <CaseStudy
+              project={p}
+              index={openIndex}
+              footer={
+                /* Previous / next project */
+                projects.length > 1 && (
+                  <div className="mt-12 flex items-center justify-between gap-4 border-t border-white/10 pt-6 text-sm">
+                    <button
+                      onClick={() => setOpenIndex((openIndex - 1 + projects.length) % projects.length)}
+                      className="min-w-0 text-left text-zinc-400 transition hover:text-white"
+                    >
+                      <span className="block text-[11px] uppercase tracking-wider text-zinc-600">← Previous</span>
+                      <span className="block truncate">{projects[(openIndex - 1 + projects.length) % projects.length].title}</span>
+                    </button>
+                    <button
+                      onClick={() => setOpenIndex((openIndex + 1) % projects.length)}
+                      className="min-w-0 text-right text-zinc-400 transition hover:text-white"
+                    >
+                      <span className="block text-[11px] uppercase tracking-wider text-zinc-600">Next →</span>
+                      <span className="block truncate">{projects[(openIndex + 1) % projects.length].title}</span>
+                    </button>
                   </div>
-                </div>
-              )}
-
-              {/* Previous / next project */}
-              {projects.length > 1 && (
-                <div className="mt-12 flex items-center justify-between gap-4 border-t border-white/10 pt-6 text-sm">
-                  <button
-                    onClick={() => setOpenIndex((openIndex - 1 + projects.length) % projects.length)}
-                    className="min-w-0 text-left text-zinc-400 transition hover:text-white"
-                  >
-                    <span className="block text-[11px] uppercase tracking-wider text-zinc-600">← Previous</span>
-                    <span className="block truncate">{projects[(openIndex - 1 + projects.length) % projects.length].title}</span>
-                  </button>
-                  <button
-                    onClick={() => setOpenIndex((openIndex + 1) % projects.length)}
-                    className="min-w-0 text-right text-zinc-400 transition hover:text-white"
-                  >
-                    <span className="block text-[11px] uppercase tracking-wider text-zinc-600">Next →</span>
-                    <span className="block truncate">{projects[(openIndex + 1) % projects.length].title}</span>
-                  </button>
-                </div>
-              )}
-            </div>
+                )
+              }
+            />
           </div>
         )}
       </dialog>
