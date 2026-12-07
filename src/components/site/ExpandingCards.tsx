@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowUpRightIcon, GithubIcon } from "../icons";
+import SiteImage from "./SiteImage";
 
 export type CardItem = {
   id: string;
@@ -120,11 +121,12 @@ export default function ExpandingCards({
             style={{ background: fallbacks[i % fallbacks.length] }}
           >
             {item.imageUrl && !mockup && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <SiteImage
                 src={item.imageUrl}
                 alt=""
-                className={`absolute inset-0 h-full w-full object-cover transition duration-500 ${
+                fill
+                sizes="(min-width: 1024px) 680px, (min-width: 768px) 60vw, 100vw"
+                className={`object-cover transition duration-500 ${
                   isActive ? "scale-105 opacity-75" : "opacity-70 group-hover:opacity-90"
                 }`}
               />

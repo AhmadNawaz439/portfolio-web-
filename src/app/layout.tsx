@@ -27,12 +27,13 @@ export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: "/" },
+  // The preview image comes from opengraph-image.tsx (no image file to keep in sync).
   openGraph: {
     title,
     description,
     url: "/",
+    siteName: "Ahmad Nawaz Portfolio",
     type: "website",
-    images: [{ url: "/og-image.jpg", width: 1200, height: 630, alt: "Ahmad Nawaz Portfolio" }],
   },
   robots: { index: true, follow: true },
   // Google Search Console "HTML tag" code, set in Vercel as GOOGLE_SITE_VERIFICATION.
